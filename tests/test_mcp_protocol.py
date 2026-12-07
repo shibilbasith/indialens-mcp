@@ -52,3 +52,12 @@ async def test_errors_come_back_as_tool_errors(server):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+def test_http_security_accepts_named_public_host_only():
+    from indialens.server import http_security
+    s = http_security(["https://abc.trycloudflare.com/", ""])
+    assert s.enable_dns_rebinding_protection
+    assert "abc.trycloudflare.com" in s.allowed_hosts and "localhost:*" in s.allowed_hosts
+    assert "https://abc.trycloudflare.com" in s.allowed_origins
+    assert not any("evil" in h for h in s.allowed_hosts)

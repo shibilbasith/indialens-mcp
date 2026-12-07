@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 
-from .server import build_app, create_server
+from .server import build_app, create_server, http_security
 
 
 def serve_main() -> None:
@@ -26,6 +27,9 @@ def main(argv: list[str] | None = None) -> None:
     serve.add_argument("--http", action="store_true", help="serve Streamable HTTP instead of stdio")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--allowed-host", action="append", default=[], metavar="HOST",
+                       help="public hostname of a tunnel/proxy in front of --http, e.g. abc.trycloudflare.com "
+                            "(repeatable; also read from INDIALENS_ALLOWED_HOSTS, comma-separated)")
 
     ingest = sub.add_parser("ingest-mandi", help="fetch the latest mandi prices from data.gov.in")
     ingest.add_argument("--state", help="only this state, e.g. Kerala")
@@ -47,7 +51,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "serve":
         server = create_server(app)
         if args.http:
-            server.run("streamable-http", host=args.host, port=args.port)
+            hosts = args.allowed_host + os.environ.get("INDIALENS_ALLOWED_HOSTS", "").split(",")
+            server.run("streamable-http", host=args.host, port=args.port, transport_security=http_security(hosts))
         else:
             server.run()
         return

@@ -25,6 +25,9 @@ Connect it to Claude Desktop, Claude Code or any MCP client and ask:
 
 ## Install
 
+**Step-by-step setup for Claude Desktop, Claude Code, claude.ai, ChatGPT, Gemini, VS Code and Cursor:
+[docs/CONNECT.md](docs/CONNECT.md).**
+
 The quickest way is [uv](https://docs.astral.sh/uv/): no clone, no virtualenv. Add to
 `claude_desktop_config.json`:
 
@@ -79,7 +82,8 @@ INDIALENS_DB_PATH=./demo.db .venv/bin/indialens seed-demo
 
 Claude Code: `claude mcp add indialens -- /absolute/path/.venv/bin/indialens serve`
 
-Remote clients: `indialens serve --http --port 8000` serves Streamable HTTP at `/mcp`.
+Remote clients: `indialens serve --http --port 8000` serves Streamable HTTP at `/mcp`. Behind a tunnel
+or proxy, add `--allowed-host your.public.host` (see [docs/CONNECT.md](docs/CONNECT.md)).
 
 ### Keep the data fresh (cron)
 
@@ -134,7 +138,7 @@ saving each day. Schedule ingestion; Agmarknet fills in through the day:
 ## Development
 
 ```bash
-.venv/bin/pytest -q      # 46 tests, no network: every API is mocked with httpx.MockTransport
+.venv/bin/pytest -q      # 47 tests, no network: every API is mocked with httpx.MockTransport
 ```
 
 `evals/questions.md` lists questions and the tool the model should pick.

@@ -17,6 +17,7 @@ from typing import Any, TypeVar
 import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
 from . import __version__
@@ -78,6 +79,24 @@ def quiet_http_logs() -> None:
     Done here (not only in the CLI) so every way of starting the server is covered."""
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
+
+
+def http_security(public_hosts: list[str] | None = None) -> TransportSecuritySettings:
+    """DNS-rebinding protection that also accepts the public hostname(s) of a tunnel or proxy.
+
+    The SDK only trusts localhost by default, so behind ngrok/Cloudflare Tunnel/a reverse proxy
+    every request fails with "421 Invalid Host header". Rather than switching the check off,
+    each public host is added explicitly (with and without a port) along with its https origin.
+    """
+    hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+    origins = ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]
+    for raw in public_hosts or []:
+        host = raw.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+        if host:
+            hosts += [host, f"{host}:*"]
+            origins += [f"https://{host}", f"http://{host}"]
+    return TransportSecuritySettings(enable_dns_rebinding_protection=True,
+                                     allowed_hosts=hosts, allowed_origins=origins)
 
 
 def build_app(settings: Settings | None = None, transport: httpx.BaseTransport | None = None) -> App:

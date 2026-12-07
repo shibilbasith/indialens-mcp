@@ -42,8 +42,6 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     # stdout is the MCP channel in stdio mode: all logging goes to stderr.
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(message)s")
-    # httpx logs full request URLs at INFO, and data.gov.in puts the API key in the URL.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
     app = build_app()
 
     if args.command == "serve":

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import math
 import re
 from typing import Any
@@ -32,11 +33,28 @@ def clean_place_name(name: str) -> str:
     return re.sub(r"\s+", " ", name).strip(" ,-")
 
 
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z]", "", re.sub(r"\(.*?\)", "", text.lower()).replace("district", ""))
+
+
+def _same_state(state: str, admin1: str) -> bool:
+    """'Keralam' (Agmarknet) is the same state as 'Kerala' (geocoder)."""
+    from .mandi.normalize import state_candidates
+    got = _norm(admin1)
+    return bool(got) and any(_norm(c) and (_norm(c) in got or got in _norm(c)) for c in state_candidates(state))
+
+
 def _same_district(district: str, result: dict[str, Any]) -> bool:
-    """Loose match: 'Ernakulam' ~ 'Ernakulam District'; the place may itself be the district HQ."""
-    want = district.lower().replace("district", "").strip()
-    names = [(result.get(k) or "").lower() for k in ("admin2", "admin3", "name")]
-    return any(want and (want in n or (n and n.replace("district", "").strip() in want)) for n in names)
+    """Loose match: 'Kozhikode(Calicut)' ~ 'Kozhikode'; 'Palakad' ~ 'Palakkad'; 'Ernakulam' ~
+    'Ernakulam District'. The place may itself be the district HQ."""
+    want = _norm(district)
+    if not want:
+        return False
+    for key in ("admin2", "admin3", "name"):
+        got = _norm(result.get(key) or "")
+        if got and (want in got or got in want or difflib.SequenceMatcher(None, want, got).ratio() >= 0.8):
+            return True
+    return False
 
 
 class Geocoder:
@@ -65,7 +83,7 @@ class Geocoder:
         )
         results = data.get("results") or []
         if state:
-            results = [r for r in results if state.lower() in (r.get("admin1") or "").lower()]
+            results = [r for r in results if _same_state(state, r.get("admin1") or "")]
         if district:
             results = [r for r in results if _same_district(district, r)]
         best = None

@@ -78,13 +78,16 @@ def test_ttl_cache_expires():
     assert cache.get_or_set("k", 10, factory) == 2   # expired, refetched
 
 
-def test_api_key_never_reaches_logs(tmp_path, monkeypatch):
-    """data.gov.in takes the key as a URL parameter; httpx logs URLs at INFO."""
+def test_api_key_never_reaches_logs(make_app, caplog):
+    """data.gov.in takes the key as a URL parameter; httpx logs URLs at INFO.
+    Checked through the server factory, so it holds however the server is started."""
     import logging
 
-    from indialens import cli
+    from indialens.server import create_server
 
-    monkeypatch.setenv("INDIALENS_DB_PATH", str(tmp_path / "x.db"))
-    monkeypatch.setenv("DATA_GOV_IN_API_KEY", "SUPER-SECRET")
-    cli.main(["status"])
-    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+    logging.getLogger("httpx").setLevel(logging.INFO)          # as the MCP SDK's logging setup may leave it
+    app = make_app(lambda r: httpx.Response(200, json={"total": 0, "records": []}), api_key="SUPER-SECRET")
+    create_server(app)
+    with caplog.at_level(logging.INFO):
+        list(app.mandi.datagov.iter_records("res"))
+    assert "SUPER-SECRET" not in caplog.text

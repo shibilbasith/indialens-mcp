@@ -18,7 +18,8 @@ Read it before an interview: most questions about the project are answered here.
 Numbers you can quote (all true for v0.1):
 - **19 MCP tools** across **5 modules**, built on **6 free data sources**
 - **45 commodities** with **344 names** in English, Hindi, Malayalam and Tamil
-- **40 automated tests**, all offline (network mocked), including end-to-end MCP protocol tests
+- **46 automated tests**, all offline (network mocked), including end-to-end MCP protocol tests
+- First real run: **610 Kerala price rows** from **61 mandis**, **72 commodities**, **14 districts**, 0 rejected
 - ~2,000 lines of Python (source) + ~450 lines of tests
 - Two transports: stdio (Claude Desktop/Code) and Streamable HTTP (remote clients)
 
@@ -128,6 +129,11 @@ These make good interview stories: "how did you debug it?"
 | **API key leaking into logs** | stdio run: httpx logs every request URL at INFO, and data.gov.in puts `api-key` in the URL | Set the `httpx` logger to WARNING; regression test added; verified 0 occurrences in server logs |
 | Currency API redirect on every call | Logs showed 301 then 200 | Point at the final URL |
 | SDK v2 uses snake_case (`is_error`) | Test failures | Updated tests |
+| **`--state Kerala` returned 0 rows** | First real-data run: the feed now spells the state **"Keralam"** (official rename) | State aliases (Kerala↔Keralam, Orissa↔Odisha, …); ingestion retries with the alias; queries match typed names to the spellings in the data |
+| Real names messier than expected | Data had "Kozhikode(Calicut)", "Palakad" (sic), "Perambra Market", "Elephant Yam(Suran)/Amorphophallus" | `resolve_place()`: exact → without brackets/"Market" → alias → prefix → fuzzy; commodity aliases now prefer the spelling actually stored |
+| Kerala markets could never be geocoded | Geocoder filtered by state: "Keralam" never matched "Kerala" | State and district matching normalised (brackets, aliases, fuzzy) |
+| API key log leak could return | httpx logs reappeared when the server was built outside the CLI: the SDK sets up its own logging | Log silencing moved into the app factory; test now proves the key is absent from captured logs, and fails if the fix is removed |
+| data.gov.in down (HTTP 502 after 60 s) | Release day | 120 s timeout for data.gov.in; ingestion warns on 0 rows instead of looking successful |
 
 ---
 
@@ -218,6 +224,8 @@ GitHub Actions or a cloud scheduler), put the HTTP server behind a reverse proxy
 **What would you do differently / next?** Backfill history from CEDA Ashoka (needs a key),
 road distance via OpenRouteService, more alias coverage, publish to PyPI and the MCP Registry.
 
+**What surprised you with real data?** The test data was too clean. The live feed spelled the state "Keralam", misspelled districts and used long commodity names, so `--state Kerala` silently returned nothing. I added a warning for empty runs, a name-matching layer, and regression tests built from the real names.
+
 **Hardest problem?** Data quality: hand-typed prices with typos. Solved with robust statistics,
 flag-don't-delete, and keeping suspects out of rankings.
 
@@ -237,7 +245,7 @@ User-Agent.
   errors before they reach price rankings.
 - Added **multilingual commodity resolution** (344 names across English, Hindi, Malayalam and
   Tamil, with fuzzy matching), geocoded "near me" market search, and price alerts via Telegram.
-- Wrote **40 offline tests** (mocked HTTP, in-process MCP protocol tests); supported stdio and
+- Wrote **46 offline tests** (mocked HTTP, in-process MCP protocol tests); supported stdio and
   Streamable HTTP transports; fixed an API-key log leak found during testing.
 
 Once it is live, add real numbers you have measured: how many mandis and rows you ingest

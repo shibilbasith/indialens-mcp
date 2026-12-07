@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "indialens-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "IndiaLens: an MCP server for daily life in India: mandi prices, weather, air quality, gold & silver rates and pincode lookup, from free public APIs."
 readme = "README.md"
 requires-python = ">=3.10"

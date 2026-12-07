@@ -11,7 +11,7 @@ from ..datagov import DataGovClient
 from ..geo import Geocoder, haversine_km
 from ..store import Store, utcnow
 from . import quality
-from .normalize import normalize_record, per_kg, resolve_commodity
+from .normalize import STATE_ALIASES, normalize_record, per_kg, resolve_commodity, resolve_place, state_candidates
 
 SOURCE_LIVE = "data.gov.in/agmarknet"
 SOURCE_DEMO = "demo-synthetic"
@@ -58,19 +58,26 @@ class MandiService:
         fetched = rejected = 0
         clean: list[dict[str, Any]] = []
         try:
-            filters = {"state.keyword": state or "", "commodity": commodity or ""}
-            for raw in self.datagov.iter_records(self.resource_id, filters, max_records):
-                fetched += 1
-                rec = normalize_record(raw)
-                if rec is None:
-                    rejected += 1
-                    continue
-                # Filter again on our side: if the API ignores a filter we still return the right rows.
-                if state and rec["state"].casefold() != state.casefold():
-                    continue
-                if commodity and rec["commodity"].casefold() != commodity.casefold():
-                    continue
-                clean.append(rec)
+            names = state_candidates(state) if state else [None]
+            wanted_states = {n.casefold() for n in names if n}
+            for name in names:  # "Kerala" returns nothing: the data says "Keralam"
+                filters = {"state.keyword": name or "", "commodity": commodity or ""}
+                got = 0
+                for raw in self.datagov.iter_records(self.resource_id, filters, max_records):
+                    fetched += 1
+                    got += 1
+                    rec = normalize_record(raw)
+                    if rec is None:
+                        rejected += 1
+                        continue
+                    # Filter again on our side: if the API ignores a filter we still return the right rows.
+                    if wanted_states and rec["state"].casefold() not in wanted_states:
+                        continue
+                    if commodity and rec["commodity"].casefold() != commodity.casefold():
+                        continue
+                    clean.append(rec)
+                if got:
+                    break
             inserted, updated = self.store.upsert_prices(clean, SOURCE_LIVE)
             flagged = quality.flag_dates(self.store, {r["arrival_date"] for r in clean})
             triggered = self.evaluate_alerts()
@@ -95,12 +102,9 @@ class MandiService:
         if self.datagov is None or self.datagov.api_key is None:
             return None
         since = (self.today() - timedelta(days=3)).isoformat()
-        sql = "SELECT 1 FROM prices WHERE commodity = ? AND arrival_date >= ?"
-        params: list[Any] = [commodity, since]
-        if state:
-            sql += " AND state = ? COLLATE NOCASE"
-            params.append(state)
-        if self.store.scalar(sql + " LIMIT 1", params):
+        where, params = self._where(state, None)
+        sql = f"SELECT 1 FROM prices WHERE commodity = ? AND arrival_date >= ?{where} LIMIT 1"
+        if self.store.scalar(sql, [commodity, since, *params]):
             return None
         try:
             result = self.ingest(state=state, commodity=commodity)
@@ -142,14 +146,27 @@ class MandiService:
         body["source"] = "Agmarknet via data.gov.in (Govt. of India Open Data, GODL licence)"
         return body
 
-    @staticmethod
-    def _where(state: str | None, district: str | None, market: str | None = None,
+    def _known(self, column: str) -> list[str]:
+        return [r["v"] for r in self.store.query(f"SELECT DISTINCT {column} AS v FROM prices")]
+
+    def _where(self, state: str | None, district: str | None, market: str | None = None,
                prefix: str = "") -> tuple[str, list[Any]]:
+        """SQL filter for places, matched to how the data spells them.
+
+        Users type "Kerala", "Kozhikode", "Palakkad", "Perambra"; the data says "Keralam",
+        "Kozhikode(Calicut)", "Palakad", "Perambra Market". Unmatched names are kept as typed
+        (and their known aliases), so a live fetch can still find them.
+        """
         sql, params = "", []
         for col, val in (("state", state), ("district", district), ("market", market)):
-            if val:
-                sql += f" AND {prefix}{col} = ? COLLATE NOCASE"
-                params.append(val)
+            if not val:
+                continue
+            aliases = STATE_ALIASES if col == "state" else None
+            names = resolve_place(val, self._known(col), aliases)
+            if not names:
+                names = state_candidates(val) if col == "state" else [val]
+            sql += f" AND {prefix}{col} COLLATE NOCASE IN ({', '.join('?' * len(names))})"
+            params.extend(names)
         return sql, params
 
     # ---- queries --------------------------------------------------------------

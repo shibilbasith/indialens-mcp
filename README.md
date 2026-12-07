@@ -134,7 +134,7 @@ saving each day. Schedule ingestion; Agmarknet fills in through the day:
 ## Development
 
 ```bash
-.venv/bin/pytest -q      # 40 tests, no network: every API is mocked with httpx.MockTransport
+.venv/bin/pytest -q      # 46 tests, no network: every API is mocked with httpx.MockTransport
 ```
 
 `evals/questions.md` lists questions and the tool the model should pick.

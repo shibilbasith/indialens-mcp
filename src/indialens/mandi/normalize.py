@@ -115,12 +115,12 @@ def resolve_commodity(query: str, known: list[str] | None = None) -> list[str]:
             matches.append(name)
 
     alias_hit = alias_table().get(folded_query)
-    if alias_hit:
-        # Prefer the spelling in our data if it differs only in case/punctuation.
-        add(known_by_fold.get(_fold(alias_hit), alias_hit))
+    if alias_hit and _fold(alias_hit) in known_by_fold:
+        add(known_by_fold[_fold(alias_hit)])
     if folded_query in known_by_fold:
         add(known_by_fold[folded_query])
-    # Related names: "pyaz" -> "Onion" should also surface "Onion Green".
+    # Names as the data spells them: "chena" -> alias "Elephant Yam (Suran)" -> real data
+    # "Elephant Yam(Suran)/Amorphophallus"; "pyaz" -> "Onion" also surfaces "Onion Green".
     stems = [folded_query] + ([_fold(alias_hit)] if alias_hit else [])
     for stem in stems:
         for fold, name in known_by_fold.items():
@@ -130,8 +130,59 @@ def resolve_commodity(query: str, known: list[str] | None = None) -> list[str]:
         for fold, name in known_by_fold.items():
             if stem in fold:
                 add(name)
+    if not matches and alias_hit:
+        add(alias_hit)  # not stored yet: still a usable name for a live fetch
     if not matches:
         candidates = list(known_by_fold) + list(alias_table())
         for close in difflib.get_close_matches(folded_query, candidates, n=3, cutoff=0.75):
             add(known_by_fold.get(close) or alias_table()[close])
     return matches
+
+
+# ---- place name resolution (states, districts, markets) -----------------------
+
+# Official renames and common alternative spellings. Agmarknet now reports Kerala as
+# "Keralam" (found when the first real data came in), so "Kerala" must still work.
+STATE_ALIASES: dict[str, list[str]] = {
+    "kerala": ["Keralam"], "keralam": ["Kerala"],
+    "orissa": ["Odisha"], "odisha": ["Orissa"],
+    "pondicherry": ["Puducherry"], "puducherry": ["Pondicherry"],
+    "uttaranchal": ["Uttarakhand"], "uttarakhand": ["Uttaranchal"],
+    "tamilnadu": ["Tamil Nadu"], "tn": ["Tamil Nadu"], "up": ["Uttar Pradesh"], "mp": ["Madhya Pradesh"],
+    "delhi": ["NCT of Delhi"], "nctofdelhi": ["Delhi"],
+}
+
+_PLACE_NOISE = re.compile(r"\(.*?\)|\b(apmc|market|mandi|yard)\b", re.I)
+
+
+def _place_fold(text: str) -> str:
+    """'Kozhikode(Calicut)' -> 'kozhikode'; 'Perambra Market' -> 'perambra'."""
+    return _fold(_PLACE_NOISE.sub(" ", text))
+
+
+def state_candidates(query: str) -> list[str]:
+    """The name as typed plus known alternatives, for filtering the live API."""
+    return [query, *STATE_ALIASES.get(_fold(query), [])]
+
+
+def resolve_place(query: str, known: list[str], aliases: dict[str, list[str]] | None = None) -> list[str]:
+    """Match a typed state/district/market to the names actually in the data.
+
+    exact -> same without brackets/'Market' -> alias -> prefix -> fuzzy (handles 'Palakkad' vs 'Palakad').
+    Returns every known name that matched at the best level, or [] if nothing did.
+    """
+    if not query or not known:
+        return []
+    q, qp = _fold(query), _place_fold(query)
+    levels = [
+        [k for k in known if _fold(k) == q],
+        [k for k in known if qp and _place_fold(k) == qp],
+        [k for k in known if _fold(k) in {_fold(a) for a in (aliases or {}).get(q, [])}],
+        [k for k in known if qp and len(qp) >= 4 and _place_fold(k).startswith(qp)],
+    ]
+    for level in levels:
+        if level:
+            return level
+    folded = {_place_fold(k): k for k in known}
+    close = difflib.get_close_matches(qp, list(folded), n=1, cutoff=0.8)
+    return [folded[close[0]]] if close else []

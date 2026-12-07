@@ -9,6 +9,7 @@ the model can read and recover from.
 from __future__ import annotations
 
 import functools
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
@@ -72,7 +73,15 @@ class App:
     pincode: PincodeService
 
 
+def quiet_http_logs() -> None:
+    """httpx logs full request URLs at INFO, and data.gov.in puts the API key in the URL.
+    Done here (not only in the CLI) so every way of starting the server is covered."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
 def build_app(settings: Settings | None = None, transport: httpx.BaseTransport | None = None) -> App:
+    quiet_http_logs()
     settings = settings or load_settings()
     store = Store(settings.db_path)
     client = make_client(settings.user_agent, transport=transport)
@@ -94,6 +103,7 @@ def build_app(settings: Settings | None = None, transport: httpx.BaseTransport |
 def create_server(app: App) -> MCPServer:
     mcp = MCPServer(name="IndiaLens", title="IndiaLens: daily life in India", version=__version__,
                     instructions=INSTRUCTIONS)
+    quiet_http_logs()  # in case the SDK reconfigured logging
 
     # ---- mandi prices ---------------------------------------------------------
 

@@ -10,6 +10,14 @@ import sys
 from .server import build_app, create_server
 
 
+def serve_main() -> None:
+    """Entry point for the `indialens-mcp` command, so `uvx indialens-mcp` starts the server.
+
+    Extra flags pass through: `indialens-mcp --http --port 8000`.
+    """
+    main(["serve", *sys.argv[1:]])
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="indialens", description="IndiaLens MCP server and data jobs")
     sub = parser.add_subparsers(dest="command", required=True)

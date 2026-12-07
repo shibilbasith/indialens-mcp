@@ -79,8 +79,16 @@ class MandiService:
             raise
         self.store.finish_run(run_id, "ok", fetched=fetched, inserted=inserted, updated=updated,
                               rejected=rejected, flagged=flagged)
-        return {"fetched": fetched, "inserted": inserted, "updated": updated, "rejected": rejected,
-                "flagged_suspect": flagged, "alerts_triggered": len(triggered)}
+        result: dict[str, Any] = {"fetched": fetched, "inserted": inserted, "updated": updated,
+                                  "rejected": rejected, "flagged_suspect": flagged,
+                                  "alerts_triggered": len(triggered)}
+        if fetched == 0:
+            result["warning"] = ("data.gov.in returned no rows. Either nothing is published yet for this "
+                                 "filter today (Agmarknet fills in during the day), or the filter value is "
+                                 "spelled differently; try again later or without --state.")
+        elif fetched and rejected / fetched > 0.2:
+            result["warning"] = f"{rejected} of {fetched} rows were unusable; the API format may have changed."
+        return result
 
     def _ensure_fresh(self, commodity: str, state: str | None) -> str | None:
         """Cache-aside: if we hold nothing recent for this query, fetch it live once."""

@@ -13,6 +13,9 @@ import httpx
 from .http import ApiError, get_json
 
 BASE_URL = "https://api.data.gov.in/resource/{resource_id}"
+# data.gov.in often takes 30-60 s per page under load (seen in testing), so allow much longer
+# than the default 20 s used for the other APIs.
+REQUEST_TIMEOUT_S = 120.0
 
 
 class MissingApiKey(ApiError):
@@ -52,7 +55,8 @@ class DataGovClient:
             for field, value in (filters or {}).items():
                 if value:
                     params[f"filters[{field}]"] = value
-            page = get_json(self.client, BASE_URL.format(resource_id=resource_id), params, **self._sleep_kw)
+            page = get_json(self.client, BASE_URL.format(resource_id=resource_id), params,
+                            timeout=REQUEST_TIMEOUT_S, **self._sleep_kw)
             records = page.get("records") or []
             for record in records:
                 yield record

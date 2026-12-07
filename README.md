@@ -2,6 +2,8 @@
 
 **An MCP server that answers everyday questions about life in India, using free public data.**
 
+<!-- mcp-name: io.github.shibilbasith/indialens-mcp -->
+
 Connect it to Claude Desktop, Claude Code or any MCP client and ask:
 
 - *"Where are tomatoes cheapest near Kochi today?"* (or *"thakkali"*, *"टमाटर"*, *"തക്കാളി"*)
@@ -21,7 +23,29 @@ Connect it to Claude Desktop, Claude Code or any MCP client and ask:
 | Pincodes | `lookup_pincode`, `find_pincode`, `distance_between_pincodes` | India Post via [postalpincode.in](http://www.postalpincode.in) | none |
 | Housekeeping | `data_status` | local | none |
 
-## Quick start
+## Install
+
+The quickest way is [uv](https://docs.astral.sh/uv/): no clone, no virtualenv. Add to
+`claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "indialens": {
+      "command": "uvx",
+      "args": ["indialens-mcp"],
+      "env": { "DATA_GOV_IN_API_KEY": "your-free-data.gov.in-key" }
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add indialens -e DATA_GOV_IN_API_KEY=your-key -- uvx indialens-mcp`
+
+Or install with pip: `pip install indialens-mcp`, which gives two commands:
+`indialens-mcp` (starts the server) and `indialens` (data jobs, see below).
+
+## Develop from source
 
 ```bash
 git clone https://github.com/shibilbasith/indialens-mcp.git && cd indialens-mcp
@@ -39,9 +63,7 @@ No key yet? Try every tool with clearly labelled **synthetic** prices:
 INDIALENS_DB_PATH=./demo.db .venv/bin/indialens seed-demo
 ```
 
-### Connect to Claude Desktop
-
-Add to `claude_desktop_config.json`:
+### Connect a source checkout to Claude Desktop
 
 ```json
 {

@@ -114,3 +114,9 @@ def test_alert_validation(app):
         app.mandi.create_alert("tomato", "sideways", 10)
     with pytest.raises(ValueError):
         app.mandi.create_alert("tomato", "below", -1)
+
+
+def test_empty_ingestion_warns(make_app):
+    app = make_app(datagov_handler([]))
+    out = app.mandi.ingest(state="Kerala")
+    assert out["fetched"] == 0 and "no rows" in out["warning"]

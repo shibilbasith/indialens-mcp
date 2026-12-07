@@ -41,6 +41,7 @@ def get_json(
     retries: int = 3,
     backoff: float = 1.5,
     sleep: Callable[[float], None] = time.sleep,
+    timeout: float | None = None,
 ) -> Any:
     """GET a JSON document, retrying on 429/5xx, network errors and data.gov.in's in-body errors."""
     last_error: Exception | None = None
@@ -48,7 +49,7 @@ def get_json(
         if attempt:
             sleep(backoff * (2 ** (attempt - 1)))  # 1.5s, 3s, 6s ...
         try:
-            resp = client.get(url, params=params)
+            resp = client.get(url, params=params, **({"timeout": timeout} if timeout else {}))
         except httpx.TransportError as exc:  # DNS failure, timeout, connection reset
             last_error = ApiError(f"network error calling {url}: {exc}")
             continue

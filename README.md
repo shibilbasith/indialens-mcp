@@ -2,6 +2,8 @@
 
 **An MCP server that answers everyday questions about life in India, using free public data.**
 
+**▶ Hosted MCP endpoint:** `https://indialens-mcp.onrender.com/mcp` · **PyPI:** [indialens-mcp](https://pypi.org/project/indialens-mcp/)
+
 <!-- mcp-name: io.github.shibilbasith/indialens-mcp -->
 
 Connect it to Claude Desktop, Claude Code or any MCP client and ask:
